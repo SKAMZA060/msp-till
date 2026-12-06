@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>MySpazaPOS &middot; Till</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet" />
+
+    <link href="assets/css/till.css" rel="stylesheet" />
+    <script src="assets/js/config.js"></script>
+
+    <!--
+      A till is a keyboard-first surface, so the scripts are ordinary deferred files and the markup
+      carries data-action attributes rather than onclick. Inline handlers are refused by the CSP
+      this app is served under (script-src-attr 'none').
+    -->
+    <script src="assets/js/actions.js" defer></script>
+    <script src="assets/js/api.js" defer></script>
+    <script src="assets/js/store.js" defer></script>
+    <script src="assets/js/till.js" defer></script>
+</head>
+
+<body>
+    <main class="till-page">
+        <header class="till-top">
+            <h1>Till</h1>
+            <div class="who">
+                <strong id="shopName">&hellip;</strong>
+                <span>&middot;</span>
+                <span id="cashierName">&hellip;</span>
+            </div>
+            <div class="spacer"></div>
+            <div id="catalogueMeta" class="who">Loading products&hellip;</div>
+            <button type="button" id="pendingBadge" class="pending-badge" hidden
+                    data-action="Till.syncOutbox()">0 waiting</button>
+        </header>
+
+        <div id="offlineBanner" class="banner warn" hidden>
+            <span aria-hidden="true">&#9888;</span>
+            <span>The line is down. Sales are saved on this device and sent automatically when it
+                comes back &mdash; card and EFT are unavailable until then.</span>
+        </div>
+
+        <div id="entitlementBanner" class="banner bad" hidden>
+            <span aria-hidden="true">&#9888;</span>
+            <span>This shop&rsquo;s licence does not include the counter till. Sales will be refused
+                until it does.</span>
+        </div>
+
+        <div id="quotaBanner" class="banner bad" hidden>
+            <span aria-hidden="true">&#9888;</span>
+            <span id="quotaMessage"></span>
+        </div>
+
+        <div id="blockedList" class="blocked-box" hidden></div>
+
+        <div class="till-body">
+            <section class="till-main">
+                <div class="scan-zone">
+                    <div class="scan-line">
+                        <input id="scanInput" type="text" autocomplete="off" autocapitalize="off"
+                               spellcheck="false" autofocus
+                               placeholder="Scan a barcode, or type a name to search"
+                               aria-label="Scan or search" />
+                        <input id="scanQty" type="number" min="1" step="1" value="1"
+                               aria-label="Quantity" />
+                    </div>
+                    <p class="scan-hint">Enter adds the item. Escape clears the field.</p>
+                    <div id="searchResults" class="results" hidden></div>
+                </div>
+
+                <div id="stockPanel" class="stock-panel" hidden></div>
+
+                <div class="basket">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Item</th>
+                                <th class="num">Price</th>
+                                <th>Qty</th>
+                                <th class="num">Amount</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="cartBody">
+                            <tr class="empty-row">
+                                <td colspan="5">Nothing scanned yet. Scan a barcode or type a
+                                    name.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <aside class="till-side">
+                <div class="money-card">
+                    <h2>This sale</h2>
+                    <div class="total-line">
+                        <span>Items</span>
+                        <span class="amount" id="grossTotal">R0.00</span>
+                    </div>
+                    <div class="total-line" id="discountRow" hidden>
+                        <span>Discount</span>
+                        <span class="amount" id="discountDisplay">-R0.00</span>
+                    </div>
+                    <div class="total-line grand">
+                        <span>Total</span>
+                        <span class="amount" id="cartTotal">R0.00</span>
+                    </div>
+                </div>
+
+                <div class="money-card">
+                    <h2>Payment</h2>
+                    <div class="field">
+                        <label for="paymentMethod">Method</label>
+                        <select id="paymentMethod" data-action-change="Till.paymentChanged()">
+                            <option value="CASH">Cash</option>
+                            <option value="CARD">Card</option>
+                            <option value="EFT">EFT</option>
+                        </select>
+                    </div>
+
+                    <div id="cashBlock">
+                        <div class="field-row">
+                            <div class="field">
+                                <label for="cashTendered">Cash received</label>
+                                <input id="cashTendered" type="number" min="0" step="0.01"
+                                       inputmode="decimal" placeholder="0.00" />
+                            </div>
+                            <div class="field">
+                                <label>Change</label>
+                                <div class="change-value" id="changeDue">&mdash;</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="discountBox" hidden>
+                        <div class="field">
+                            <label for="discountAmount">Discount (R)</label>
+                            <input id="discountAmount" type="number" min="0" step="0.01"
+                                   inputmode="decimal" placeholder="0.00"
+                                   data-action-change="Till.discountChanged()" />
+                        </div>
+                        <div class="field">
+                            <label for="discountReason">Why</label>
+                            <input id="discountReason" type="text" maxlength="200"
+                                   placeholder="Recorded against the sale"
+                                   data-action-change="Till.discountChanged()" />
+                        </div>
+                    </div>
+                </div>
+
+                <div id="tillMsg" class="till-msg" hidden></div>
+
+                <button type="button" id="checkoutButton" class="pay-button"
+                        data-action="Till.checkout()">Complete sale</button>
+                <button type="button" class="ghost-button" data-action="Till.clearCart()">
+                    Clear the basket
+                </button>
+
+                <p class="scan-hint">
+                    Prices are confirmed by the Hub when the sale is charged. The total on the
+                    receipt is the one that was recorded.
+                </p>
+            </aside>
+        </div>
+    </main>
+
+    <div id="receiptOverlay" class="receipt-overlay" hidden>
+        <div class="receipt-card" role="dialog" aria-modal="true" aria-label="Receipt">
+            <div id="receiptBody"></div>
+            <div class="receipt-actions">
+                <button type="button" class="print" data-action="Till.printReceipt()">Print</button>
+                <button type="button" class="done" data-action="Till.closeReceipt()">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="signInOverlay" class="signin-overlay" hidden>
+        <div class="signin-card">
+            <h2>Sign in to the Hub</h2>
+            <p>
+                This till uses the shop&rsquo;s Hub session, and that session has ended. Sign in
+                once there and come back &mdash; anything already queued on this device will be sent
+                when you return.
+            </p>
+            <a id="signInLink" href="#">Go to the sign-in page</a>
+        </div>
+    </div>
+
+    <div id="tillToast" class="toast" role="status" aria-live="polite"></div>
+</body>
+
+</html>
